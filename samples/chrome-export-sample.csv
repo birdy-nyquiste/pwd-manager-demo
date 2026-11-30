@@ -1,0 +1,7 @@
+name,url,username,password,note
+github.com,https://github.com/login,birdy-demo,dup-should-skip,
+zhihu.com,https://www.zhihu.com/signin,138 0000 1234,Zh!hu-Fake-2026,
+"Shop, Inc.",https://shop.example.com/,buyer@example.test," leading-space-pw","Line one
+line two, with comma"
+com.tencent.mm,android://AbCdEf123==@com.tencent.mm/,birdy_demo,Wx-Fake-Pass-01,
+nopass.example,https://nopass.example/,someone,,

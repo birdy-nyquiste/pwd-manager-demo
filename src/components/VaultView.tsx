@@ -289,6 +289,7 @@ export default function VaultView(props: {
           onSignOut={props.onSignOut}
           onChangePhrase={props.onChangePhrase}
           onImport={props.onImport}
+          accounts={accounts}
           accountCount={accounts.length}
           onClose={() => setShowSettings(false)}
           guard={props.guard}

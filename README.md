@@ -25,6 +25,16 @@ wrapping key ──AES-GCM wrap──▶ random 256-bit vault key ──AES-256-
 - Limits: 5 code requests per IP and 3 per address per 10 minutes, 5 tries per code, codes expire after 10 minutes, 50 AI suggestions per user per day.
 - AI tagging sends only an account's name, website domain and the user's home country to Claude.
 
+## Importing
+
+Settings → Import accounts reads, in the browser:
+
+- **Chrome / Google Password Manager** CSV (`name,url,username,password[,note]`)
+- **Apple Passwords / Safari** CSV (`Title,URL,Username,Password,Notes,OTPAuth`)
+- **Account Vault** JSON (`format: "account-vault-import"`, see `samples/mock-accounts.json`)
+
+Columns are matched by name. Entries already in the vault (same site and login) and entries without a password are skipped. One-time-code secrets are not imported. Known services are tagged from the built-in list; nothing is sent to AI. Sample files live in `samples/`.
+
 ## Tag dimensions
 
 | Dimension | Question | Select | Set by |

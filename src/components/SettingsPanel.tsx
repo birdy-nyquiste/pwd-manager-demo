@@ -4,7 +4,10 @@ import { ApiError, api } from "@/lib/api";
 import { MIN_PHRASE_BITS, estimateBits } from "@/lib/crypto";
 import { useT } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
-import { parseImport } from "@/lib/importer";
+import { planImport, type ImportPlan } from "@/lib/importer";
+import { suggestLocal } from "@/lib/known-services";
+import { isChina } from "@/lib/settings";
+import { SUGGESTABLE_DIMENSIONS, type AppliedTag } from "@/lib/tags";
 import type { Account, EncryptedItem } from "@/lib/types";
 import type { VaultSession } from "./App";
 import { NewPhraseFields } from "./AuthScreens";
@@ -14,6 +17,7 @@ import { Button, Field, Modal, cx, inputCls, Input } from "./ui";
 export default function SettingsPanel(props: {
   settings: Settings;
   session: VaultSession;
+  accounts: Account[];
   accountCount: number;
   onSettings: (p: Partial<Settings>) => void;
   onSignOut: () => void;
@@ -56,7 +60,7 @@ export default function SettingsPanel(props: {
   }
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ file: string; list: Account[] } | null>(null);
+  const [pending, setPending] = useState<ImportPlan | null>(null);
   const [importState, setImportState] = useState<{ done: number; total: number; finished: boolean } | null>(null);
   const [importErr, setImportErr] = useState("");
 
@@ -66,8 +70,14 @@ export default function SettingsPanel(props: {
     setImportErr("");
     setImportState(null);
     if (!f) return;
+    // Known services get tags from the built-in list; nothing is sent to AI.
+    const tagger = (name: string, domain: string): AppliedTag[] => {
+      const s = suggestLocal(name, domain, isChina(settings.homeCountry));
+      if (!s) return [];
+      return SUGGESTABLE_DIMENSIONS.flatMap((dim) => (s[dim] ?? []).map((value) => ({ dim, value, source: "rule" as const })));
+    };
     try {
-      setPending({ file: f.name, list: parseImport(await f.text()) });
+      setPending(planImport(f.name, await f.text(), props.accounts, tagger));
     } catch {
       setPending(null);
       setImportErr(t("importInvalid"));
@@ -75,11 +85,11 @@ export default function SettingsPanel(props: {
   }
 
   async function runImport() {
-    if (!pending) return;
-    const total = pending.list.length;
+    if (!pending || !pending.accounts.length) return;
+    const total = pending.accounts.length;
     setImportState({ done: 0, total, finished: false });
     try {
-      await props.onImport(pending.list, (done) => setImportState({ done, total, finished: false }));
+      await props.onImport(pending.accounts, (done) => setImportState({ done, total, finished: false }));
       setImportState({ done: total, total, finished: true });
       setPending(null);
     } catch (e) {
@@ -196,10 +206,32 @@ export default function SettingsPanel(props: {
         <section className="flex flex-col gap-3 p-5">
           <h3 className="text-sm font-semibold">{t("importTitle")}</h3>
           <p className="text-[13px] leading-relaxed text-stone-600 dark:text-stone-400">{t("importHint")}</p>
-          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} onChange={pickFile} />
+          <details className="group text-[13px] text-stone-600 dark:text-stone-400">
+            <summary className="w-fit cursor-pointer font-medium text-teal-700 hover:underline dark:text-teal-400">{t("importHow")}</summary>
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 leading-relaxed">
+              <li>{t("importHowChrome")}</li>
+              <li>{t("importHowApple")}</li>
+            </ul>
+          </details>
+          <input ref={fileRef} type="file" accept=".csv,.json,text/csv,application/json" className="sr-only" tabIndex={-1} onChange={pickFile} />
           {pending && !importState && (
-            <p role="status" className="text-sm text-stone-700 dark:text-stone-300">
-              {t("importReady", { n: pending.list.length, file: pending.file })}
+            <div role="status" className="flex flex-col gap-1.5 rounded-lg bg-stone-100 p-3 text-[13px] leading-relaxed text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+              <p className="font-medium text-stone-900 dark:text-stone-100">
+                {pending.accounts.length
+                  ? t("importReady", {
+                      n: pending.accounts.length,
+                      source: t(pending.source === "chrome" ? "srcChrome" : pending.source === "apple" ? "srcApple" : "srcVault"),
+                    })
+                  : t("importNothing")}
+              </p>
+              {pending.duplicates > 0 && <p>{t("importDup", { n: pending.duplicates })}</p>}
+              {pending.unusable > 0 && <p>{t("importBad", { n: pending.unusable })}</p>}
+              {pending.otpDropped > 0 && <p>{t("importOtp", { n: pending.otpDropped })}</p>}
+            </div>
+          )}
+          {pending && pending.source !== "vault" && (
+            <p className="rounded-lg bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+              {t("importDeleteFile")}
             </p>
           )}
           {importState && (
@@ -216,10 +248,10 @@ export default function SettingsPanel(props: {
             <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={Boolean(importState && !importState.finished)}>
               {t("chooseFile")}
             </Button>
-            {pending && !importState && (
+            {pending && pending.accounts.length > 0 && !importState && (
               <Button variant="primary" onClick={runImport}>
                 <PlusIcon size={16} />
-                {t("importStart", { n: pending.list.length })}
+                {t("importStart", { n: pending.accounts.length })}
               </Button>
             )}
           </div>
