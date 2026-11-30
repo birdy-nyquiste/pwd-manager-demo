@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { decryptJson, encryptJson, type WrappedKey } from "@/lib/crypto";
-import { LangContext } from "@/lib/i18n";
+import { LangContext, tr } from "@/lib/i18n";
 import { loadSettings, saveSettings, defaultSettings, type Settings } from "@/lib/settings";
 import type { Lang } from "@/lib/tags";
 import type { Account, EncryptedItem } from "@/lib/types";
@@ -26,11 +26,6 @@ type Phase =
   | { kind: "vault" };
 
 type Params = { initialized: boolean; setupConfigured?: boolean; salt?: string; iterations?: number };
-
-const NOTICES: Record<Lang, { idle: string; expired: string }> = {
-  en: { idle: "Locked after inactivity.", expired: "Session expired. Unlock again." },
-  zh: { idle: "因闲置已自动锁定。", expired: "会话已过期，请重新解锁。" },
-};
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
@@ -77,7 +72,7 @@ export default function App() {
       setSession(null);
       setAccounts([]);
       if (reason !== "expired") await api.post("/api/auth/lock", {}).catch(() => {});
-      await loadParams(reason ? NOTICES[settings.lang][reason] : undefined);
+      await loadParams(reason ? tr(settings.lang, reason === "idle" ? "lockedIdle" : "sessionExpired") : undefined);
     },
     [loadParams, settings.lang],
   );
@@ -171,12 +166,10 @@ export default function App() {
 
   let body: React.ReactNode;
   if (phase.kind === "loading") {
-    body = <Centered>{settings.lang === "zh" ? "加载中…" : "Loading…"}</Centered>;
+    body = <Centered>{tr(settings.lang, "loading")}</Centered>;
   } else if (phase.kind === "error") {
     body = (
-      <Centered>
-        {settings.lang === "zh" ? "服务器尚未配置（缺少数据库）。" : "The server isn't configured yet (database missing)."}
-      </Centered>
+      <Centered>{tr(settings.lang, "serverError")}</Centered>
     );
   } else if (phase.kind === "setup") {
     body = <SetupScreen setupConfigured={phase.setupConfigured} onDone={onUnlocked} lang={settings.lang} onLang={onLang} />;

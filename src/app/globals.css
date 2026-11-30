@@ -1,15 +1,41 @@
 @import "tailwindcss";
 
-
 :root {
   color-scheme: light dark;
+  accent-color: var(--color-teal-700);
+  caret-color: var(--color-teal-700);
+  scrollbar-color: var(--color-stone-300) transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    accent-color: var(--color-teal-500);
+    caret-color: var(--color-teal-400);
+    scrollbar-color: var(--color-stone-700) transparent;
+  }
 }
 
 body {
   font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv11";
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-teal-600) 30%, transparent);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-teal-600);
+    outline-offset: 2px;
+  }
 }
 
 .font-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }

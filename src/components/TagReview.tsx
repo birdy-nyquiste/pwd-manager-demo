@@ -6,8 +6,9 @@ import { suggestLocal } from "@/lib/known-services";
 import { isChina, type Settings } from "@/lib/settings";
 import { DIMENSIONS, SUGGESTABLE_DIMENSIONS, type AppliedTag, type DimensionId, type Suggestion } from "@/lib/tags";
 import { domainOf, type Account } from "@/lib/types";
-import { chipTone } from "./tagStyle";
-import { Button, cx, inputCls } from "./ui";
+import { ArrowLeftIcon, SparkleIcon, XIcon } from "./icons";
+import { selectedTone } from "./tagStyle";
+import { Button, Modal, cx, inputCls } from "./ui";
 
 type AiState = "idle" | "loading" | "local" | "remote" | "unavailable" | "off";
 
@@ -60,17 +61,20 @@ export default function TagReview(props: {
   allCustomTags: string[];
   busy: boolean;
   error: string;
-  onBack: () => void;
+  onBack: (tags: AppliedTag[], customTags: string[]) => void;
   onSave: (tags: AppliedTag[], customTags: string[]) => void;
+  onClose: () => void;
   guard: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
   const { draft, settings } = props;
   const { t, lang } = useT();
   const [tags, setTags] = useState<AppliedTag[]>(() => merge(draft.tags, ruleTags(draft), false));
+  // Tags present when this step opened. Anything suggested after that is "new"
+  // and drawn outlined until saved.
+  const [initialKeys] = useState(() => new Set(draft.tags.map(keyOf)));
   const [custom, setCustom] = useState<string[]>(draft.customTags);
   const [customInput, setCustomInput] = useState("");
   const [ai, setAi] = useState<AiState>("idle");
-  const [aiError, setAiError] = useState("");
   const started = useRef(false);
 
   const suggest = useCallback(
@@ -88,7 +92,6 @@ export default function TagReview(props: {
         return;
       }
       setAi("loading");
-      setAiError("");
       try {
         const { suggestion } = await props.guard(() =>
           api.post<{ suggestion: Suggestion }>("/api/suggest-tags", { name: draft.name.trim(), domain, homeCountry: settings.homeCountry }),
@@ -98,7 +101,7 @@ export default function TagReview(props: {
         setAi("remote");
       } catch (e) {
         setAi(local ? "local" : "unavailable");
-        setAiError(e instanceof ApiError ? e.message : "");
+        if (!(e instanceof ApiError)) console.warn("suggest failed", e);
       }
     },
     [draft.name, draft.website, settings.aiEnabled, settings.homeCountry, props],
@@ -142,107 +145,136 @@ export default function TagReview(props: {
           : ai === "off"
             ? t("aiOff")
             : ai === "unavailable"
-              ? `${t("aiUnavailable")}${aiError ? `: ${aiError}` : ""}`
+              ? t("aiUnavailable")
               : "";
 
+  const footer = (
+    <>
+      <Button variant="ghost" className="-ml-2 px-3" onClick={() => props.onBack(tags, custom)}>
+        <ArrowLeftIcon size={16} />
+        {t("back")}
+      </Button>
+      <Button variant="primary" className="ml-auto" disabled={props.busy || ai === "loading"} onClick={() => props.onSave(tags, custom)}>
+        {props.busy ? t("saving") : t("saveAccount")}
+      </Button>
+    </>
+  );
+
   return (
-    <div className="flex flex-col gap-5 p-5">
-      <div>
-        <p className="font-medium">{draft.name}</p>
-        <p className="text-xs text-stone-500">{domainOf(draft.website) || "—"}</p>
-      </div>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t("reviewHint")}</p>
-      {statusText && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-xs dark:bg-stone-800">
-          {ai === "loading" && <span className="h-3 w-3 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" />}
-          <span>{statusText}</span>
-          {settings.aiEnabled && ai !== "loading" && (
-            <button type="button" className="ml-auto text-teal-700 hover:underline dark:text-teal-400" onClick={() => suggest(true)}>
-              ✦ {t("suggestAgain")}
-            </button>
+    <Modal title={`${t("reviewTags")} · ${draft.name}`} onClose={props.onClose} closeLabel={t("close")} footer={footer} wide>
+      <div className="flex flex-col gap-6 p-5">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm leading-relaxed text-pretty text-stone-600 dark:text-stone-400">{t("reviewHint")}</p>
+          {statusText && (
+            <div
+              role="status"
+              className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-stone-100 px-3 py-2 text-[13px] text-stone-700 dark:bg-stone-800/70 dark:text-stone-300"
+            >
+              {ai === "loading" ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" aria-hidden="true" />
+              ) : (
+                <SparkleIcon size={15} className="text-teal-700 dark:text-teal-400" />
+              )}
+              <span className="flex-1">{statusText}</span>
+              {settings.aiEnabled && ai !== "loading" && (
+                <button type="button" className="font-medium text-teal-700 hover:underline dark:text-teal-400" onClick={() => suggest(true)}>
+                  {t("suggestAgain")}
+                </button>
+              )}
+            </div>
           )}
         </div>
-      )}
 
-      {DIMENSIONS.map((d) => (
-        <div key={d.id}>
-          <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2">
-            <h3 className="text-sm font-semibold">{d.label[lang]}</h3>
-            <span className="text-xs text-stone-500">{d.question[lang]}</span>
-            {!d.suggestable && <span className="text-[11px] text-stone-400">· {t("youOnly")}</span>}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {d.values.map((v) => {
-              const applied = tags.find((x) => x.dim === d.id && x.value === v.id);
-              const pending = applied && applied.source !== "user";
-              return (
+        {DIMENSIONS.map((d) => (
+          <fieldset key={d.id}>
+            <legend className="mb-2 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-sm font-semibold">{d.label[lang]}</span>
+              <span className="text-[13px] text-stone-500 dark:text-stone-400">
+                {d.question[lang]}
+                {!d.suggestable && ` · ${t("youOnly")}`}
+              </span>
+            </legend>
+            <div className="flex flex-wrap gap-1.5">
+              {d.values.map((v) => {
+                const applied = tags.find((x) => x.dim === d.id && x.value === v.id);
+                const fresh = applied && applied.source !== "user" && !initialKeys.has(keyOf(applied));
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={Boolean(applied)}
+                    title={v.hint?.[lang]}
+                    onClick={() => toggle(d.id, v.id, d.select)}
+                    className={cx(
+                      "inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[13px] transition-colors duration-150",
+                      !applied &&
+                        "border border-stone-300 text-stone-700 hover:border-stone-400 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-600 dark:hover:bg-stone-800",
+                      applied && !fresh && cx("border border-transparent font-medium", selectedTone(d.id, v.id)),
+                      fresh &&
+                        "border border-dashed border-teal-600 bg-teal-50 font-medium text-teal-900 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-200",
+                    )}
+                  >
+                    {v.label[lang]}
+                    {applied && applied.source !== "user" && (
+                      <span className="text-[11px] font-normal opacity-75">· {applied.source === "ai" ? t("setByAi") : t("setByRule")}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ))}
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">{t("customTags")}</legend>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {custom.map((c) => (
+              <span key={c} className="inline-flex h-8 items-center gap-0.5 rounded-md bg-stone-100 pr-1 pl-2.5 text-[13px] dark:bg-stone-800">
+                #{c}
                 <button
-                  key={v.id}
                   type="button"
-                  aria-pressed={Boolean(applied)}
-                  title={v.hint?.[lang]}
-                  onClick={() => toggle(d.id, v.id, d.select)}
-                  className={cx(
-                    "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                    applied
-                      ? cx(chipTone(d.id, v.id), pending ? "border-dashed border-current" : "border-transparent font-medium")
-                      : "border-stone-300 text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-800",
-                  )}
+                  aria-label={t("removeTag", { name: c })}
+                  onClick={() => setCustom(custom.filter((x) => x !== c))}
+                  className="flex h-6 w-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 hover:text-stone-900 dark:hover:bg-stone-700 dark:hover:text-stone-100"
                 >
-                  {v.label[lang]}
-                  {applied?.source === "ai" && <span className="ml-1 opacity-70">✦ {t("setByAi")}</span>}
-                  {applied?.source === "rule" && <span className="ml-1 opacity-70">· {t("setByRule")}</span>}
+                  <XIcon size={13} />
                 </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-
-      <div>
-        <h3 className="mb-1.5 text-sm font-semibold">{t("customTags")}</h3>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {custom.map((c) => (
-            <span key={c} className="flex items-center gap-1 rounded-full border border-stone-300 px-2.5 py-1 text-xs dark:border-stone-700">
-              #{c}
-              <button type="button" aria-label={`Remove ${c}`} onClick={() => setCustom(custom.filter((x) => x !== c))} className="text-stone-400 hover:text-red-600">
-                ×
-              </button>
-            </span>
-          ))}
-          <input
-            list="custom-tag-options"
-            value={customInput}
-            maxLength={30}
-            placeholder={t("addCustomTag")}
-            onChange={(e) => setCustomInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === ",") {
-                e.preventDefault();
-                addCustom();
-              }
-            }}
-            onBlur={addCustom}
-            className={cx(inputCls, "h-8 w-44 text-xs")}
-          />
-          <datalist id="custom-tag-options">
-            {props.allCustomTags.filter((c) => !custom.includes(c)).map((c) => (
-              <option key={c} value={c} />
+              </span>
             ))}
-          </datalist>
-        </div>
-      </div>
+            <input
+              list="custom-tag-options"
+              value={customInput}
+              maxLength={30}
+              placeholder={t("addCustomTag")}
+              aria-label={t("addCustomTag")}
+              onChange={(e) => setCustomInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === ",") {
+                  e.preventDefault();
+                  addCustom();
+                }
+              }}
+              onBlur={addCustom}
+              className={cx(inputCls, "h-8 w-auto min-w-56 flex-1 text-[13px]")}
+            />
+            <datalist id="custom-tag-options">
+              {props.allCustomTags
+                .filter((c) => !custom.includes(c))
+                .map((c) => (
+                  <option key={c} value={c} />
+                ))}
+            </datalist>
+          </div>
+        </fieldset>
 
-      {props.error && <p className="text-sm text-red-600">{props.error}</p>}
-
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-2 border-t border-stone-200 bg-white px-5 py-3 dark:border-stone-800 dark:bg-stone-900">
-        <Button variant="ghost" onClick={props.onBack}>
-          ← {t("back")}
-        </Button>
-        <Button variant="primary" className="ml-auto" disabled={props.busy || ai === "loading"} onClick={() => props.onSave(tags, custom)}>
-          {props.busy ? t("saving") : t("saveAccount")}
-        </Button>
+        {props.error && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {props.error}
+          </p>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }
+
+const keyOf = (t: AppliedTag) => `${t.dim}:${t.value}`;

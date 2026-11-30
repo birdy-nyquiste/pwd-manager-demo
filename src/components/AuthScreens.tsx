@@ -4,23 +4,24 @@ import { ApiError, api } from "@/lib/api";
 import { KDF_ITERATIONS, createVaultKey, deriveKeys, estimateBits, randomBytes, toB64, unwrapVaultKey } from "@/lib/crypto";
 import { useT } from "@/lib/i18n";
 import type { Lang } from "@/lib/tags";
+import { VaultMark } from "./icons";
 import { Button, Field, Input, cx } from "./ui";
 import type { VaultSession } from "./App";
 
 function Shell({ children, lang, onLang }: { children: ReactNode; lang: Lang; onLang: (l: Lang) => void }) {
   const { t } = useT();
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-start justify-between">
-          <div>
-            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-lg text-white">🔐</div>
-            <h1 className="text-xl font-semibold">{t("appName")}</h1>
-            <p className="mt-1 text-sm text-stone-500">{t("tagline")}</p>
-          </div>
+        <div className="mb-8 flex items-center justify-between">
+          <VaultMark size={36} />
           <LangToggle lang={lang} onLang={onLang} />
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">{children}</div>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">{t("appName")}</h1>
+        <p className="mt-2 mb-6 text-sm leading-relaxed text-pretty text-stone-600 dark:text-stone-400">{t("tagline")}</p>
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:border-stone-800 dark:bg-stone-900">
+          {children}
+        </div>
       </div>
     </main>
   );
@@ -28,14 +29,17 @@ function Shell({ children, lang, onLang }: { children: ReactNode; lang: Lang; on
 
 export function LangToggle({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   return (
-    <div className="flex shrink-0 overflow-hidden rounded-lg border border-stone-300 text-xs dark:border-stone-700">
+    <div role="group" aria-label="Language / 语言" className="flex shrink-0 overflow-hidden rounded-lg border border-stone-300 text-xs dark:border-stone-700">
       {(["zh", "en"] as const).map((l) => (
         <button
           key={l}
           type="button"
           onClick={() => onLang(l)}
           aria-pressed={lang === l}
-          className={cx("px-2 py-1", lang === l ? "bg-teal-700 text-white" : "hover:bg-stone-100 dark:hover:bg-stone-800")}
+          className={cx(
+            "h-7 px-2.5 font-medium transition-colors",
+            lang === l ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800",
+          )}
         >
           {l === "zh" ? "中文" : "EN"}
         </button>
@@ -92,8 +96,12 @@ export function SetupScreen({
   return (
     <Shell lang={lang} onLang={onLang}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <h2 className="font-semibold">{t("setupTitle")}</h2>
-        {!setupConfigured && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{t("setupNotConfigured")}</p>}
+        <h2 className="text-base font-semibold">{t("setupTitle")}</h2>
+        {!setupConfigured && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+            {t("setupNotConfigured")}
+          </p>
+        )}
         <Field label={t("setupToken")} hint={t("setupTokenHint")}>
           {(id) => <Input id={id} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />}
         </Field>
@@ -101,7 +109,7 @@ export function SetupScreen({
           {(id) => <Input id={id} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />}
         </Field>
         {pw && (
-          <div className="-mt-2 flex items-center gap-2 text-xs text-stone-500">
+          <div className="-mt-2 flex items-center gap-3 text-xs text-stone-500 dark:text-stone-400" aria-label={`${t("strength")}: ${t(level)}`}>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
               <div
                 className={cx(
@@ -110,20 +118,24 @@ export function SetupScreen({
                 )}
               />
             </div>
-            {t("strength")}: {t(level)}
+            <span className="w-16 text-right">{t(level)}</span>
           </div>
         )}
         <Field label={t("confirmPassword")} error={mismatch ? t("pwMismatch") : undefined}>
           {(id) => <Input id={id} type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />}
         </Field>
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950/60 dark:text-red-200">
+        <div className="rounded-lg bg-red-50 p-3.5 text-sm leading-relaxed text-red-900 dark:bg-red-950/50 dark:text-red-200">
           <p>{t("noRecoveryWarning")}</p>
-          <label className="mt-2 flex items-center gap-2 font-medium">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="h-4 w-4 accent-teal-700" />
+          <label className="mt-2.5 flex items-start gap-2 font-medium">
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
             {t("understand")}
           </label>
         </div>
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {err}
+          </p>
+        )}
         <Button type="submit" variant="primary" disabled={!canSubmit}>
           {busy ? t("deriving") : t("createVault")}
         </Button>
@@ -174,8 +186,12 @@ export function UnlockScreen({
   return (
     <Shell lang={lang} onLang={onLang}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <h2 className="font-semibold">{t("unlockTitle")}</h2>
-        {notice && <p className="rounded-lg bg-stone-100 p-3 text-sm dark:bg-stone-800">{notice}</p>}
+        <h2 className="text-base font-semibold">{t("unlockTitle")}</h2>
+        {notice && (
+          <p role="status" className="rounded-lg bg-stone-100 p-3 text-sm text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+            {notice}
+          </p>
+        )}
         <Field label={t("masterPassword")} error={err || undefined}>
           {(id) => (
             <Input id={id} type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />

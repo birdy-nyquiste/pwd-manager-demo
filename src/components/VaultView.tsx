@@ -6,12 +6,14 @@ import { DIMENSIONS, DIMENSION_BY_ID, valueLabel, type DimensionId } from "@/lib
 import { domainOf, type Account } from "@/lib/types";
 import AccountEditor from "./AccountEditor";
 import type { VaultSession } from "./App";
-import { LangToggle } from "./AuthScreens";
+import { CopyIcon, FilterIcon, GearIcon, LockIcon, PlusIcon, SearchIcon, StarIcon, VaultMark } from "./icons";
 import SettingsPanel from "./SettingsPanel";
 import { chipTone } from "./tagStyle";
 import { Button, Toast, copySecret, cx, inputCls } from "./ui";
 
 type Filters = Partial<Record<DimensionId, string[]>>;
+
+const CARD_ORDER: DimensionId[] = ["risk", "service", "money", "space", "lifecycle", "signin", "region"];
 
 export default function VaultView(props: {
   accounts: Account[];
@@ -30,7 +32,7 @@ export default function VaultView(props: {
   const [filters, setFilters] = useState<Filters>({});
   const [customFilter, setCustomFilter] = useState<string[]>([]);
   const [favOnly, setFavOnly] = useState(false);
-  const [editing, setEditing] = useState<{ account: Account | null; startAt: "form" | "tags" } | null>(null);
+  const [editing, setEditing] = useState<{ account: Account | null } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [toast, setToast] = useState("");
@@ -42,8 +44,10 @@ export default function VaultView(props: {
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const a of accounts) for (const tag of a.tags) c[`${tag.dim}:${tag.value}`] = (c[`${tag.dim}:${tag.value}`] ?? 0) + 1;
-    for (const a of accounts) for (const ct of a.customTags) c[`custom:${ct}`] = (c[`custom:${ct}`] ?? 0) + 1;
+    for (const a of accounts) {
+      for (const tag of a.tags) c[`${tag.dim}:${tag.value}`] = (c[`${tag.dim}:${tag.value}`] ?? 0) + 1;
+      for (const ct of a.customTags) c[`custom:${ct}`] = (c[`custom:${ct}`] ?? 0) + 1;
+    }
     return c;
   }, [accounts]);
 
@@ -64,13 +68,22 @@ export default function VaultView(props: {
       .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name));
   }, [accounts, query, filters, customFilter, favOnly]);
 
-  const activeFilterCount = Object.values(filters).reduce((n, v) => n + (v?.length ?? 0), 0) + customFilter.length + (favOnly ? 1 : 0);
+  const activeFilterCount =
+    Object.values(filters).reduce((n, v) => n + (v?.length ?? 0), 0) + customFilter.length + (favOnly ? 1 : 0);
+  const narrowed = activeFilterCount > 0 || query.trim() !== "";
 
   function toggleFilter(dim: DimensionId, value: string) {
     setFilters((f) => {
       const cur = f[dim] ?? [];
       return { ...f, [dim]: cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value] };
     });
+  }
+
+  function clearAll() {
+    setFilters({});
+    setCustomFilter([]);
+    setFavOnly(false);
+    setQuery("");
   }
 
   async function copy(text: string) {
@@ -83,75 +96,69 @@ export default function VaultView(props: {
     }
   }
 
+  const countLabel = narrowed
+    ? t("countFiltered", { shown: filtered.length, n: accounts.length })
+    : accounts.length === 1
+      ? t("countOne")
+      : t("countAll", { n: accounts.length });
+
+  const filterChip = (key: string, label: string, n: number, on: boolean, onClick: () => void) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cx(
+        "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors duration-150",
+        on
+          ? "bg-teal-700 text-white dark:bg-teal-600"
+          : "text-stone-700 hover:bg-stone-200/70 dark:text-stone-300 dark:hover:bg-stone-800",
+      )}
+    >
+      {label}
+      <span className={cx("tabular text-xs", on ? "text-teal-100" : "text-stone-400 dark:text-stone-500")}>{n}</span>
+    </button>
+  );
+
   const filterPanel = (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
+      <div className="flex h-7 items-center justify-between">
         <h2 className="text-sm font-semibold">{t("filters")}</h2>
         {activeFilterCount > 0 && (
-          <button
-            type="button"
-            className="text-xs text-teal-700 hover:underline dark:text-teal-400"
-            onClick={() => {
-              setFilters({});
-              setCustomFilter([]);
-              setFavOnly(false);
-            }}
-          >
+          <button type="button" className="text-[13px] font-medium text-teal-700 hover:underline dark:text-teal-400" onClick={clearAll}>
             {t("clearFilters")}
           </button>
         )}
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-teal-700" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} />
-        ★ {t("favorites")}
+      <label className="flex items-center gap-2 text-[13px] text-stone-700 dark:text-stone-300">
+        <input type="checkbox" className="h-4 w-4" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} />
+        {t("favorites")}
       </label>
-      {DIMENSIONS.map((d) => (
-        <div key={d.id}>
-          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-stone-500">{d.label[lang]}</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {d.values.map((v) => {
-              const on = filters[d.id]?.includes(v.id);
-              const n = counts[`${d.id}:${v.id}`] ?? 0;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleFilter(d.id, v.id)}
-                  className={cx(
-                    "rounded-full border px-2 py-0.5 text-xs transition-colors",
-                    on
-                      ? "border-teal-700 bg-teal-700 text-white"
-                      : "border-stone-300 hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800",
-                    !on && n === 0 && "opacity-50",
-                  )}
-                >
-                  {v.label[lang]} <span className={on ? "text-teal-100" : "text-stone-400"}>{n}</span>
-                </button>
-              );
-            })}
+      {DIMENSIONS.map((d) => {
+        // Only values that some account carries, plus any already selected.
+        const values = d.values.filter((v) => (counts[`${d.id}:${v.id}`] ?? 0) > 0 || filters[d.id]?.includes(v.id));
+        if (!values.length) return null;
+        return (
+          <div key={d.id}>
+            <h3 className="mb-1.5 text-xs font-medium text-stone-500 dark:text-stone-400">{d.label[lang]}</h3>
+            <div className="-mx-2 flex flex-wrap gap-0.5">
+              {values.map((v) =>
+                filterChip(v.id, v.label[lang], counts[`${d.id}:${v.id}`] ?? 0, Boolean(filters[d.id]?.includes(v.id)), () =>
+                  toggleFilter(d.id, v.id),
+                ),
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       {allCustom.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-stone-500">{t("customTags")}</h3>
-          <div className="flex flex-wrap gap-1.5">
+          <h3 className="mb-1.5 text-xs font-medium text-stone-500 dark:text-stone-400">{t("customTags")}</h3>
+          <div className="-mx-2 flex flex-wrap gap-0.5">
             {allCustom.map((c) => {
               const on = customFilter.includes(c);
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setCustomFilter((f) => (on ? f.filter((x) => x !== c) : [...f, c]))}
-                  className={cx(
-                    "rounded-full border px-2 py-0.5 text-xs",
-                    on ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800",
-                  )}
-                >
-                  #{c} <span className={on ? "text-teal-100" : "text-stone-400"}>{counts[`custom:${c}`] ?? 0}</span>
-                </button>
+              return filterChip(c, `#${c}`, counts[`custom:${c}`] ?? 0, on, () =>
+                setCustomFilter((f) => (on ? f.filter((x) => x !== c) : [...f, c])),
               );
             })}
           </div>
@@ -161,69 +168,78 @@ export default function VaultView(props: {
   );
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-stone-200 bg-stone-50/90 backdrop-blur dark:border-stone-800 dark:bg-stone-950/90">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
-          <div className="mr-2 flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white">🔐</span>
-            <span className="hidden sm:inline">{t("appName")}</span>
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-stone-50/90 backdrop-blur-md dark:border-stone-800 dark:bg-stone-950/90">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:flex-nowrap">
+          <div className="flex items-center gap-2.5 lg:w-72">
+            <VaultMark size={28} />
+            <span className="font-semibold">{t("appName")}</span>
           </div>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("search")}
-            aria-label={t("search")}
-            className={cx(inputCls, "order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto")}
-          />
-          <div className="ml-auto flex items-center gap-2">
-            <Button size="sm" variant="outline" className="lg:hidden" onClick={() => setShowFilters(true)}>
-              {t("filters")}
-              {activeFilterCount > 0 && ` (${activeFilterCount})`}
+          <div className="relative order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
+            <SearchIcon size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-stone-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("search")}
+              aria-label={t("search")}
+              className={cx(inputCls, "pl-9")}
+            />
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            <Button size="icon" variant="ghost" className="relative lg:hidden" onClick={() => setShowFilters(true)} aria-label={t("filters")}>
+              <FilterIcon size={18} />
+              {activeFilterCount > 0 && (
+                <span className="tabular absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-teal-700 px-1 text-[10px] text-white">
+                  {activeFilterCount}
+                </span>
+              )}
             </Button>
-            <LangToggle lang={lang} onLang={(l) => props.onSettings({ lang: l })} />
-            <Button size="sm" variant="ghost" onClick={() => setShowSettings(true)} aria-label={t("settings")}>
-              ⚙︎<span className="hidden sm:inline">{t("settings")}</span>
+            <Button size="icon" variant="ghost" onClick={() => setShowSettings(true)} aria-label={t("settings")} title={t("settings")}>
+              <GearIcon size={18} />
             </Button>
-            <Button size="sm" variant="ghost" onClick={props.onLock}>
-              🔒<span className="hidden sm:inline">{t("lock")}</span>
+            <Button size="icon" variant="ghost" onClick={props.onLock} aria-label={t("lock")} title={t("lock")}>
+              <LockIcon size={18} />
             </Button>
-            <Button size="sm" variant="primary" onClick={() => setEditing({ account: null, startAt: "form" })}>
-              ＋<span className="hidden sm:inline">{t("add")}</span>
+            <Button variant="primary" className="ml-1 max-sm:w-10 max-sm:px-0" onClick={() => setEditing({ account: null })} aria-label={t("add")}>
+              <PlusIcon size={18} />
+              <span className="max-sm:hidden">{t("add")}</span>
             </Button>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6">
-        <aside className="hidden w-72 shrink-0 lg:block">
-          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2">{filterPanel}</div>
+      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-6">
+        <aside className="hidden w-64 shrink-0 lg:block" aria-label={t("filters")}>
+          <div className="sticky top-22 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-2 pb-6">{filterPanel}</div>
         </aside>
 
         <main className="min-w-0 flex-1">
-          <p className="mb-3 text-xs text-stone-500">
-            {filtered.length} / {accounts.length} {t("accounts")}
-          </p>
+          {accounts.length > 0 && (
+            <p className="tabular mb-3 flex h-7 items-center text-[13px] text-stone-500 dark:text-stone-400" aria-live="polite">
+              {countLabel}
+            </p>
+          )}
           {accounts.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-stone-300 p-10 text-center dark:border-stone-700">
-              <p className="mb-4 text-sm text-stone-500">{t("noAccounts")}</p>
-              <Button variant="primary" onClick={() => setEditing({ account: null, startAt: "form" })}>
-                ＋ {t("add")}
+            <div className="mx-auto max-w-md py-16 text-center">
+              <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-pretty text-stone-600 dark:text-stone-400">{t("emptyBody")}</p>
+              <Button variant="primary" className="mt-6" onClick={() => setEditing({ account: null })}>
+                <PlusIcon size={18} />
+                {t("add")}
               </Button>
             </div>
           ) : filtered.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-stone-300 p-10 text-center text-sm text-stone-500 dark:border-stone-700">
-              {t("noMatches")}
-            </p>
+            <div className="rounded-xl border border-dashed border-stone-300 px-6 py-12 text-center dark:border-stone-700">
+              <p className="text-sm text-stone-600 dark:text-stone-400">{t("noMatches")}</p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={clearAll}>
+                {t("clearFilters")}
+              </Button>
+            </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {filtered.map((a) => (
-                <AccountCard
-                  key={a.id}
-                  account={a}
-                  onOpen={() => setEditing({ account: a, startAt: "form" })}
-                  onCopy={copy}
-                />
+                <AccountCard key={a.id} account={a} onOpen={() => setEditing({ account: a })} onCopy={copy} />
               ))}
             </ul>
           )}
@@ -231,17 +247,20 @@ export default function VaultView(props: {
       </div>
 
       {showFilters && (
-        <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onMouseDown={() => setShowFilters(false)}>
+        <div className="fixed inset-0 z-40 bg-stone-950/50 lg:hidden" onMouseDown={() => setShowFilters(false)}>
           <div
-            className="absolute inset-y-0 right-0 w-[85%] max-w-sm overflow-y-auto bg-white p-5 dark:bg-stone-900"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("filters")}
+            className="absolute inset-y-0 right-0 flex w-[88%] max-w-sm flex-col bg-white dark:bg-stone-900"
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex justify-end">
-              <Button size="sm" variant="ghost" onClick={() => setShowFilters(false)}>
-                {t("close")} ✕
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">{filterPanel}</div>
+            <div className="border-t border-stone-200 p-4 dark:border-stone-800">
+              <Button variant="primary" className="w-full" onClick={() => setShowFilters(false)}>
+                {countLabel}
               </Button>
             </div>
-            {filterPanel}
           </div>
         </div>
       )}
@@ -249,7 +268,6 @@ export default function VaultView(props: {
       {editing && (
         <AccountEditor
           initial={editing.account}
-          startAt={editing.startAt}
           accounts={accounts}
           settings={settings}
           allCustomTags={allCustom}
@@ -280,47 +298,55 @@ export default function VaultView(props: {
 function AccountCard({ account: a, onOpen, onCopy }: { account: Account; onOpen: () => void; onCopy: (s: string) => void }) {
   const { t, lang } = useT();
   const domain = domainOf(a.website);
-  const order: DimensionId[] = ["service", "risk", "money", "space", "lifecycle", "signin", "region"];
-  const tags = [...a.tags].sort((x, y) => order.indexOf(x.dim) - order.indexOf(y.dim));
+  const tags = [...a.tags].sort((x, y) => CARD_ORDER.indexOf(x.dim) - CARD_ORDER.indexOf(y.dim));
   return (
-    <li className="group flex flex-col rounded-xl border border-stone-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:border-stone-800 dark:bg-stone-900">
-      <button type="button" onClick={onOpen} className="flex items-start gap-3 text-left">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-200 text-base font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-200">
+    <li className="group relative flex flex-col rounded-xl border border-stone-200 bg-white transition-[border-color,box-shadow] duration-150 hover:border-stone-300 hover:shadow-[0_4px_16px_-6px_rgb(0_0_0/0.12)] dark:border-stone-800 dark:bg-stone-900 dark:hover:border-stone-700">
+      <div className="flex items-start gap-3 p-4 pb-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-[15px] font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300"
+        >
           {Array.from(a.name.trim())[0]?.toUpperCase() ?? "?"}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1 font-medium">
+        <div className="min-w-0 flex-1">
+          {/* The name is the card's main control; its hit area covers the card body. */}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="flex max-w-full items-center gap-1.5 text-left font-medium after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-teal-600"
+          >
             <span className="truncate">{a.name}</span>
-            {a.favorite && <span className="text-amber-500">★</span>}
-          </span>
-          <span className="block truncate text-xs text-stone-500">{domain || "—"}</span>
-          {a.loginId && <span className="block truncate text-xs text-stone-600 dark:text-stone-400">{a.loginId}</span>}
-        </span>
-      </button>
-      <div className="mt-3 flex flex-wrap gap-1">
-        {tags.length === 0 && a.customTags.length === 0 && <span className="text-xs text-stone-400">{t("untagged")}</span>}
+            {a.favorite && <StarIcon filled size={14} className="shrink-0 text-amber-500" />}
+          </button>
+          <p className="truncate text-[13px] text-stone-500 dark:text-stone-400">{domain || t("noWebsite")}</p>
+          {a.loginId && <p className="truncate text-[13px] text-stone-700 dark:text-stone-300">{a.loginId}</p>}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1 px-4">
+        {tags.length === 0 && a.customTags.length === 0 && <span className="text-xs text-stone-400 dark:text-stone-500">{t("noTags")}</span>}
         {tags.map((tg) => (
           <span
             key={`${tg.dim}:${tg.value}`}
             title={DIMENSION_BY_ID[tg.dim]?.label[lang]}
-            className={cx("rounded-full px-2 py-0.5 text-[11px]", chipTone(tg.dim, tg.value))}
+            className={cx("rounded-md px-1.5 py-0.5 text-xs", chipTone(tg.dim, tg.value))}
           >
             {valueLabel(tg.dim, tg.value, lang)}
-            {tg.source === "ai" && <span className="ml-1 opacity-60">✦</span>}
           </span>
         ))}
         {a.customTags.map((c) => (
-          <span key={c} className="rounded-full border border-stone-300 px-2 py-0.5 text-[11px] dark:border-stone-700">
+          <span key={c} className="rounded-md px-1 py-0.5 text-xs text-stone-500 dark:text-stone-400">
             #{c}
           </span>
         ))}
       </div>
-      <div className="mt-3 flex gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
-        <Button size="sm" variant="ghost" disabled={!a.loginId} onClick={() => onCopy(a.loginId)}>
-          ⧉ {t("loginId")}
+      <div className="relative z-10 mt-auto flex gap-1 px-2 pt-3 pb-2">
+        <Button size="sm" variant="ghost" disabled={!a.loginId} onClick={() => onCopy(a.loginId)} className="text-stone-600 dark:text-stone-400">
+          <CopyIcon size={15} />
+          {t("copyLogin")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={!a.password} onClick={() => onCopy(a.password)}>
-          ⧉ {t("password")}
+        <Button size="sm" variant="ghost" disabled={!a.password} onClick={() => onCopy(a.password)} className="text-stone-600 dark:text-stone-400">
+          <CopyIcon size={15} />
+          {t("copyPassword")}
         </Button>
       </div>
     </li>
