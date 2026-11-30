@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 
 // Per-request nonce-based CSP. Next.js reads the nonce from the request's
 // CSP header and attaches it to its own scripts, so no inline script without
-// the nonce can run. This is the main defence against XSS, which matters
+// the nonce can run. WebAssembly is allowed for the Argon2id key derivation. This is the main defence against XSS, which matters
 // most in an app that decrypts secrets in the browser.
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const csp = `
     default-src 'self';
-    script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""};
+    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""};
     style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`};
     img-src 'self' data:;
     font-src 'self';

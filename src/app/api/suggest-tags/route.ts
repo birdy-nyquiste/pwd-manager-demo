@@ -3,7 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { SuggestBody } from "@/lib/server/schemas";
-import { checkOrigin, error, json, rateLimit, requireSession } from "@/lib/server/security";
+import { checkOrigin, error, json, rateLimit, requireUser } from "@/lib/server/security";
 import { DIMENSION_BY_ID, valueIds } from "@/lib/tags";
 
 // Only the account name, its website domain, and the user's home country
@@ -41,9 +41,12 @@ ${describe("region")}
 If the service is unknown, infer from the name and domain. Never refuse; always return your best guess.`;
 
 export async function POST(req: NextRequest) {
-  const bad = checkOrigin(req) ?? (await requireSession());
+  const bad = checkOrigin(req);
   if (bad) return bad;
-  if (!(await rateLimit("ai:global", 60, 60 * 60_000))) return error("AI limit reached, try later", 429);
+  const u = await requireUser();
+  if ("status" in u) return u;
+  if (!(await rateLimit(`ai:user:${u.userId}`, 50, 24 * 60 * 60_000))) return error("Daily AI suggestion limit reached", 429);
+  if (!(await rateLimit("ai:global", 500, 60 * 60_000))) return error("AI is busy, try again later", 429);
 
   const parsed = SuggestBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return error("Invalid request", 400);

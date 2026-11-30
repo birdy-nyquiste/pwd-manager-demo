@@ -4,14 +4,26 @@ A single-owner, zero-knowledge account manager with multi-dimension tags and AI 
 
 > Demo software. It has not been independently security-audited.
 
-## Security model
+## Accounts and security model
 
-- The master password never leaves the browser. PBKDF2-SHA256 (600k iterations) derives a master key, and HKDF splits it into a wrapping key (kept in memory) and an auth key (the server stores only its SHA-256 hash).
-- A random AES-256-GCM vault key encrypts every account, with the item id bound as additional authenticated data. The server stores the vault key only in wrapped form.
-- The database holds ciphertext, the KDF salt and the auth-key hash, nothing readable.
-- Vault creation needs a `SETUP_TOKEN`. Sessions are `httpOnly`, `Secure`, `SameSite=Strict` cookies with a 30-minute sliding expiry. The client auto-locks after idle time.
-- Nonce-based Content Security Policy, HSTS, no framing, Origin checks on every state-changing route, and Postgres-backed rate limits on unlock, setup and AI calls.
-- AI tagging sends only the account name, website domain and home country to Claude. Passwords, login IDs, numbers and notes are never sent. Well-known services are tagged by a local lookup table without any network call.
+Anyone can sign up with an email address. There are two separate things:
+
+- **Email + 6-digit code** proves who you are (Better Auth, codes sent by Resend). It gives access to your encrypted vault, never to its contents.
+- **A phrase** you memorize unlocks the vault and creates the encryption key, in your browser. It is never sent anywhere and cannot be recovered.
+
+Key hierarchy:
+
+```
+phrase ──NFKC + trim──▶ Argon2id (64 MiB, 3 passes, per-user salt) ──▶ HKDF-SHA256 ──▶ wrapping key
+wrapping key ──AES-GCM wrap──▶ random 256-bit vault key ──AES-256-GCM (AAD = user:item)──▶ each account
+```
+
+- The server stores each user's salt, KDF settings and wrapped vault key, plus ciphertext. A wrong phrase is detected in the browser when unwrapping fails.
+- Changing the phrase always rotates fully: a new vault key, every account re-encrypted, swapped on the server in one transaction.
+- Sessions last 30 days per browser; the vault auto-locks after idle time and the keys live in memory only.
+- Nonce-based Content Security Policy (with `wasm-unsafe-eval` for Argon2), HSTS, no framing, Origin checks on every state-changing route.
+- Limits: 5 code requests per IP and 3 per address per 10 minutes, 5 tries per code, codes expire after 10 minutes, 50 AI suggestions per user per day.
+- AI tagging sends only an account's name, website domain and the user's home country to Claude.
 
 ## Tag dimensions
 
@@ -30,15 +42,16 @@ Plus free-form custom tags. The taxonomy lives in `src/lib/tags.ts`.
 ## Run locally
 
 ```bash
-cp .env.example .env.local   # fill in DATABASE_URL and SETUP_TOKEN
+cp .env.example .env.local   # set DATABASE_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL
 npm install
 npm run build && npm start
 ```
 
-The schema is created automatically on first request.
+Tables are created automatically on the first request. Without `RESEND_API_KEY`, sign-in codes are printed to the server log on your machine (never on Vercel).
 
 ## Deploy
 
-1. Create a Vercel project and add a Neon Postgres database from Storage (sets `DATABASE_URL`).
-2. Add `SETUP_TOKEN` and, optionally, `ANTHROPIC_API_KEY` as environment variables.
-3. Deploy, open the site, and create the vault with the setup token.
+1. Add Neon Postgres from the Vercel Marketplace (sets `DATABASE_URL`) and Resend (verify a sending domain).
+2. Set `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and, optionally, `ANTHROPIC_API_KEY`.
+3. Turn off Vercel Authentication for production so the public can reach the sign-in page.
+4. Deploy.

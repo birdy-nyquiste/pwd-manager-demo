@@ -1,19 +1,22 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "@/lib/api";
-import { KDF_ITERATIONS, deriveKeys, randomBytes, rewrapVaultKey, toB64 } from "@/lib/crypto";
+import { MIN_PHRASE_BITS, estimateBits } from "@/lib/crypto";
 import { useT } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
 import type { EncryptedItem } from "@/lib/types";
 import type { VaultSession } from "./App";
+import { NewPhraseFields } from "./AuthScreens";
 import { DownloadIcon } from "./icons";
-import { Button, Field, Input, Modal, cx, inputCls } from "./ui";
+import { Button, Field, Modal, cx, inputCls, Input } from "./ui";
 
 export default function SettingsPanel(props: {
   settings: Settings;
   session: VaultSession;
+  accountCount: number;
   onSettings: (p: Partial<Settings>) => void;
-  onSessionChange: (s: VaultSession) => void;
+  onSignOut: () => void;
+  onChangePhrase: (current: string, next: string) => Promise<"ok" | "wrong">;
   onClose: () => void;
   guard: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
@@ -22,37 +25,29 @@ export default function SettingsPanel(props: {
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [next2, setNext2] = useState("");
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  async function changePassword(e: FormEvent) {
+  async function changePhrase(e: FormEvent) {
     e.preventDefault();
-    if (next.length < 12) return setMsg({ ok: false, text: t("pwTooShort") });
-    if (next !== next2) return setMsg({ ok: false, text: t("pwMismatch") });
+    setTried(true);
+    if (estimateBits(next) < MIN_PHRASE_BITS || next !== next2 || !cur) return;
     setBusy(true);
     setMsg(null);
     try {
-      const old = await deriveKeys(cur, session.salt, session.iterations);
-      const salt = toB64(randomBytes(16));
-      const fresh = await deriveKeys(next, salt, KDF_ITERATIONS);
-      // Unwrapping with the old key also proves the current password locally.
-      const wrapped = await rewrapVaultKey(session.wrapped, old.wrappingKey, fresh.wrappingKey);
-      await props.guard(() =>
-        api.post("/api/vault/password", {
-          currentAuthKey: old.authKey,
-          salt,
-          iterations: KDF_ITERATIONS,
-          authKey: fresh.authKey,
-          ...wrapped,
-        }),
-      );
-      props.onSessionChange({ ...session, wrappingKey: fresh.wrappingKey, wrapped, salt, iterations: KDF_ITERATIONS });
-      setCur("");
-      setNext("");
-      setNext2("");
-      setMsg({ ok: true, text: t("passwordChanged") });
+      const result = await props.onChangePhrase(cur, next);
+      if (result === "wrong") {
+        setMsg({ ok: false, text: t("wrongPhrase") });
+      } else {
+        setCur("");
+        setNext("");
+        setNext2("");
+        setTried(false);
+        setMsg({ ok: true, text: t("phraseChanged") });
+      }
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiError ? e.message : t("wrongPassword") });
+      setMsg({ ok: false, text: e instanceof ApiError ? e.message : t("genericError") });
     } finally {
       setBusy(false);
     }
@@ -62,10 +57,11 @@ export default function SettingsPanel(props: {
     const { items } = await props.guard(() => api.get<{ items: EncryptedItem[] }>("/api/items"));
     const backup = {
       format: "account-vault-backup",
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      kdf: { algorithm: "PBKDF2-SHA256", salt: session.salt, iterations: session.iterations },
-      vaultKey: { ...session.wrapped, algorithm: "AES-256-GCM (wrapped by HKDF-derived key)" },
+      userId: session.user.id,
+      kdf: session.meta.kdf,
+      vaultKey: { wrappedKey: session.meta.wrappedKey, wrappedKeyIv: session.meta.wrappedKeyIv, algorithm: "AES-256-GCM, wrapped by an Argon2id + HKDF key" },
       items,
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
@@ -138,26 +134,27 @@ export default function SettingsPanel(props: {
           </div>
         </section>
 
-        <form onSubmit={changePassword} className="flex flex-col gap-4 p-5">
-          <h3 className="text-sm font-semibold">{t("changePassword")}</h3>
-          <Field label={t("currentPassword")}>
+        <form onSubmit={changePhrase} className="flex flex-col gap-4 p-5" autoComplete="off">
+          <div>
+            <h3 className="text-sm font-semibold">{t("changePhrase")}</h3>
+            <p className="mt-1 text-[13px] leading-relaxed text-stone-600 dark:text-stone-400">{t("changePhraseBody")}</p>
+          </div>
+          <Field label={t("currentPhrase")}>
             {(id) => <Input id={id} type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />}
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t("newPassword")}>
-              {(id) => <Input id={id} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />}
-            </Field>
-            <Field label={t("confirmPassword")}>
-              {(id) => <Input id={id} type="password" autoComplete="new-password" value={next2} onChange={(e) => setNext2(e.target.value)} />}
-            </Field>
-          </div>
+          <NewPhraseFields label={t("newPhrase")} phrase={next} setPhrase={setNext} confirm={next2} setConfirm={setNext2} showErrors={tried} />
+          {busy && (
+            <p role="status" className="text-sm text-stone-600 dark:text-stone-400">
+              {t("rotating", { n: props.accountCount })}
+            </p>
+          )}
           {msg && (
             <p role={msg.ok ? "status" : "alert"} className={cx("text-sm", msg.ok ? "text-teal-800 dark:text-teal-300" : "text-red-700 dark:text-red-400")}>
               {msg.text}
             </p>
           )}
           <Button type="submit" variant="outline" className="self-start" disabled={busy || !cur || !next || !next2}>
-            {busy ? t("deriving") : t("changePassword")}
+            {busy ? t("deriving") : t("changePhrase")}
           </Button>
         </form>
 
@@ -167,6 +164,16 @@ export default function SettingsPanel(props: {
           <Button variant="outline" className="self-start" onClick={exportBackup}>
             <DownloadIcon size={16} />
             {t("exportBackup")}
+          </Button>
+        </section>
+
+        <section className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold">{t("account")}</h3>
+            <p className="truncate text-[13px] text-stone-600 dark:text-stone-400">{session.user.email}</p>
+          </div>
+          <Button variant="outline" onClick={props.onSignOut}>
+            {t("signOut")}
           </Button>
         </section>
       </div>

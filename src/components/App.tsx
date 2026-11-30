@@ -1,31 +1,28 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
-import { decryptJson, encryptJson, type WrappedKey } from "@/lib/crypto";
+import { authClient } from "@/lib/auth-client";
+import { createVaultKey, decryptJson, deriveWrappingKey, encryptJson, newKdf, unwrapVaultKey, type Kdf, type WrappedKey } from "@/lib/crypto";
 import { LangContext, tr } from "@/lib/i18n";
-import { loadSettings, saveSettings, defaultSettings, type Settings } from "@/lib/settings";
+import { defaultSettings, loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import type { Lang } from "@/lib/tags";
 import type { Account, EncryptedItem } from "@/lib/types";
-import { SetupScreen, UnlockScreen } from "./AuthScreens";
+import { CreatePhraseScreen, SignInScreen, UnlockScreen } from "./AuthScreens";
 import VaultView from "./VaultView";
 
+type User = { id: string; email: string };
+type VaultMeta = { kdf: Kdf } & WrappedKey;
+
 /** Everything needed while unlocked. Lives in memory only and is dropped on lock. */
-export type VaultSession = {
-  vaultKey: CryptoKey;
-  wrappingKey: CryptoKey;
-  wrapped: WrappedKey;
-  salt: string;
-  iterations: number;
-};
+export type VaultSession = { user: User; vaultKey: CryptoKey; meta: VaultMeta };
 
 type Phase =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "setup"; setupConfigured: boolean }
-  | { kind: "unlock"; salt: string; iterations: number; notice?: string }
+  | { kind: "signedOut"; notice?: string }
+  | { kind: "create"; user: User }
+  | { kind: "locked"; user: User; meta: VaultMeta; notice?: string }
   | { kind: "vault" };
-
-type Params = { initialized: boolean; setupConfigured?: boolean; salt?: string; iterations?: number };
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
@@ -34,7 +31,6 @@ export default function App() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const lastActivity = useRef(0);
 
-  // Settings come from localStorage, which only exists in the browser.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from browser storage
     setSettings(loadSettings());
@@ -52,61 +48,104 @@ export default function App() {
     });
   }, []);
 
-  const loadParams = useCallback(async (notice?: string) => {
+  /** Work out where the user is: signed out, needs a vault, or locked. */
+  const resolve = useCallback(async (notice?: string) => {
     try {
-      const p = await api.get<Params>("/api/vault/params");
-      if (!p.initialized) setPhase({ kind: "setup", setupConfigured: Boolean(p.setupConfigured) });
-      else setPhase({ kind: "unlock", salt: p.salt!, iterations: p.iterations!, notice });
-    } catch {
-      setPhase({ kind: "error" });
+      const { data } = await authClient.getSession();
+      if (!data) return setPhase({ kind: "signedOut", notice });
+      const user = { id: data.user.id, email: data.user.email };
+      const { vault } = await api.get<{ vault: VaultMeta | null }>("/api/vault");
+      if (!vault) setPhase({ kind: "create", user });
+      else setPhase({ kind: "locked", user, meta: vault, notice });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setPhase({ kind: "signedOut", notice });
+      else setPhase({ kind: "error" });
     }
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
-    loadParams();
-  }, [loadParams]);
+    resolve();
+  }, [resolve]);
+
+  const dropKeys = useCallback(() => {
+    setSession(null);
+    setAccounts([]);
+  }, []);
 
   const lock = useCallback(
-    async (reason?: "idle" | "expired") => {
-      setSession(null);
-      setAccounts([]);
-      if (reason !== "expired") await api.post("/api/auth/lock", {}).catch(() => {});
-      await loadParams(reason ? tr(settings.lang, reason === "idle" ? "lockedIdle" : "sessionExpired") : undefined);
+    (reason?: "idle") => {
+      if (!session) return;
+      const { user, meta } = session;
+      dropKeys();
+      setPhase({ kind: "locked", user, meta, notice: reason === "idle" ? tr(settings.lang, "lockedIdle") : undefined });
     },
-    [loadParams, settings.lang],
+    [session, dropKeys, settings.lang],
   );
 
-  // Any 401 while unlocked means the server session ended.
+  const signOut = useCallback(async () => {
+    dropKeys();
+    await authClient.signOut().catch(() => {});
+    setPhase({ kind: "signedOut" });
+  }, [dropKeys]);
+
+  // A 401 anywhere means the sign-in ended (expired, or signed out elsewhere).
   const guard = useCallback(
     async <T,>(fn: () => Promise<T>): Promise<T> => {
       try {
         return await fn();
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) await lock("expired");
+        if (e instanceof ApiError && e.status === 401) {
+          dropKeys();
+          setPhase({ kind: "signedOut", notice: tr(settings.lang, "sessionExpired") });
+        }
         throw e;
       }
     },
-    [lock],
+    [dropKeys, settings.lang],
   );
 
-  const onUnlocked = useCallback(
-    async (s: VaultSession) => {
-      setSession(s);
-      lastActivity.current = Date.now();
-      const { items } = await api.get<{ items: EncryptedItem[] }>("/api/items");
-      const decrypted: Account[] = [];
-      for (const it of items) {
-        try {
-          decrypted.push(await decryptJson<Account>(s.vaultKey, it.id, it.iv, it.ciphertext));
-        } catch {
-          console.warn("Skipping an item that failed to decrypt", it.id);
-        }
+  const openVault = useCallback(async (user: User, meta: VaultMeta, vaultKey: CryptoKey) => {
+    const { items } = await api.get<{ items: EncryptedItem[] }>("/api/items");
+    const decrypted: Account[] = [];
+    for (const it of items) {
+      try {
+        decrypted.push(await decryptJson<Account>(vaultKey, user.id, it.id, it.iv, it.ciphertext));
+      } catch {
+        console.warn("Skipping an item that failed to decrypt", it.id);
       }
-      setAccounts(decrypted);
-      setPhase({ kind: "vault" });
+    }
+    lastActivity.current = Date.now();
+    setSession({ user, vaultKey, meta });
+    setAccounts(decrypted);
+    setPhase({ kind: "vault" });
+  }, []);
+
+  const createVault = useCallback(
+    async (user: User, phrase: string) => {
+      const kdf = newKdf();
+      const wrappingKey = await deriveWrappingKey(phrase, kdf);
+      const { vaultKey, wrappedKey, wrappedKeyIv } = await createVaultKey(wrappingKey);
+      await guard(() => api.post("/api/vault", { kdf, wrappedKey, wrappedKeyIv }));
+      await openVault(user, { kdf, wrappedKey, wrappedKeyIv }, vaultKey);
     },
-    [],
+    [guard, openVault],
+  );
+
+  /** Returns false for a wrong phrase. */
+  const unlock = useCallback(
+    async (user: User, meta: VaultMeta, phrase: string): Promise<boolean> => {
+      const wrappingKey = await deriveWrappingKey(phrase, meta.kdf);
+      let vaultKey: CryptoKey;
+      try {
+        vaultKey = await unwrapVaultKey(meta, wrappingKey);
+      } catch {
+        return false;
+      }
+      await guard(() => openVault(user, meta, vaultKey));
+      return true;
+    },
+    [guard, openVault],
   );
 
   // Auto-lock after idle time.
@@ -128,7 +167,7 @@ export default function App() {
     async (a: Account) => {
       if (!session) return;
       const updated = { ...a, updatedAt: new Date().toISOString() };
-      const payload = await encryptJson(session.vaultKey, updated.id, updated);
+      const payload = await encryptJson(session.vaultKey, session.user.id, updated.id, updated);
       await guard(() => api.put(`/api/items/${updated.id}`, payload));
       setAccounts((list) => {
         const i = list.findIndex((x) => x.id === updated.id);
@@ -162,30 +201,57 @@ export default function App() {
     [guard],
   );
 
+  /**
+   * Phrase change with full rotation: a new vault key, every account
+   * re-encrypted, and the server swapping all of it in one transaction.
+   */
+  const changePhrase = useCallback(
+    async (current: string, next: string): Promise<"ok" | "wrong"> => {
+      if (!session) return "wrong";
+      const oldWrapping = await deriveWrappingKey(current, session.meta.kdf);
+      try {
+        await unwrapVaultKey(session.meta, oldWrapping);
+      } catch {
+        return "wrong";
+      }
+      const kdf = newKdf();
+      const wrappingKey = await deriveWrappingKey(next, kdf);
+      const { vaultKey, wrappedKey, wrappedKeyIv } = await createVaultKey(wrappingKey);
+      const items = await Promise.all(
+        accounts.map(async (a) => ({ id: a.id, ...(await encryptJson(vaultKey, session.user.id, a.id, a)) })),
+      );
+      await guard(() => api.post("/api/vault/rotate", { kdf, wrappedKey, wrappedKeyIv, items }));
+      setSession({ ...session, vaultKey, meta: { kdf, wrappedKey, wrappedKeyIv } });
+      return "ok";
+    },
+    [session, accounts, guard],
+  );
+
   const onLang = (l: Lang) => updateSettings({ lang: l });
 
-  let body: React.ReactNode;
+  let body: React.ReactNode = null;
   if (phase.kind === "loading") {
     body = <Centered>{tr(settings.lang, "loading")}</Centered>;
   } else if (phase.kind === "error") {
+    body = <Centered>{tr(settings.lang, "serverError")}</Centered>;
+  } else if (phase.kind === "signedOut") {
+    body = <SignInScreen notice={phase.notice} onSignedIn={() => resolve()} lang={settings.lang} onLang={onLang} />;
+  } else if (phase.kind === "create") {
+    const user = phase.user;
+    body = <CreatePhraseScreen onCreate={(p) => createVault(user, p)} onSignOut={signOut} lang={settings.lang} onLang={onLang} />;
+  } else if (phase.kind === "locked") {
+    const { user, meta } = phase;
     body = (
-      <Centered>{tr(settings.lang, "serverError")}</Centered>
+      <UnlockScreen
+        email={user.email}
+        notice={phase.notice}
+        onUnlock={(p) => unlock(user, meta, p)}
+        onSignOut={signOut}
+        lang={settings.lang}
+        onLang={onLang}
+      />
     );
-  } else if (phase.kind === "setup") {
-    body = <SetupScreen setupConfigured={phase.setupConfigured} onDone={onUnlocked} lang={settings.lang} onLang={onLang} />;
-  } else if (phase.kind === "unlock" || !session) {
-    body =
-      phase.kind === "unlock" ? (
-        <UnlockScreen
-          salt={phase.salt}
-          iterations={phase.iterations}
-          notice={phase.notice}
-          onDone={onUnlocked}
-          lang={settings.lang}
-          onLang={onLang}
-        />
-      ) : null;
-  } else {
+  } else if (session) {
     body = (
       <VaultView
         accounts={accounts}
@@ -195,7 +261,8 @@ export default function App() {
         onSave={saveAccount}
         onDelete={deleteAccount}
         onLock={() => lock()}
-        onSessionChange={setSession}
+        onSignOut={signOut}
+        onChangePhrase={changePhrase}
         guard={guard}
       />
     );
@@ -205,5 +272,9 @@ export default function App() {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <main className="flex min-h-screen items-center justify-center p-6 text-sm text-stone-500">{children}</main>;
+  return (
+    <main role="status" className="flex min-h-dvh items-center justify-center p-6 text-sm text-stone-500">
+      {children}
+    </main>
+  );
 }
