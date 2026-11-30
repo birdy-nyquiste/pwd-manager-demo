@@ -1,0 +1,637 @@
+{
+  "format": "account-vault-import",
+  "version": 1,
+  "note": "Mock data for demos. Every password, code and number here is fake.",
+  "accounts": [
+    {
+      "ref": "gmail",
+      "name": "Gmail (personal)",
+      "website": "gmail.com",
+      "loginId": "birdy.demo@gmail.com",
+      "password": "u#&XTp^d&-3fHO9#8G",
+      "tags": {
+        "service": "email_identity",
+        "risk": "root",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "authenticator",
+        "region": "international"
+      },
+      "favorite": true,
+      "recoveryPhone": "+86 138 0000 1234",
+      "recoveryCodes": "4952-5285\n3009-0740\n9779-5081\n1017-9164\n9783-7331",
+      "passwordChangedAt": "2026-03-14",
+      "lastUsedAt": "2026-11-29",
+      "notes": "Main email. Resets most other accounts: keep 2FA on and recovery codes offline."
+    },
+    {
+      "ref": "qqmail",
+      "name": "QQ邮箱",
+      "website": "mail.qq.com",
+      "loginId": "demo123456@qq.com",
+      "password": "0GNe8P8GkZcG1^f*kJ",
+      "tags": {
+        "service": "email_identity",
+        "risk": "root",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "recoveryPhone": "+86 138 0000 1234",
+      "passwordChangedAt": "2024-08-02",
+      "lastUsedAt": "2026-11-20"
+    },
+    {
+      "ref": "apple",
+      "name": "Apple ID",
+      "website": "appleid.apple.com",
+      "loginId": "birdy.demo@icloud.com",
+      "password": "7s3oSRAb@%OV*j7bC%",
+      "tags": {
+        "service": "email_identity",
+        "risk": "root",
+        "money": [
+          "card_on_file",
+          "recurring"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "passkey",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "paymentLabel": "Visa ••4021",
+      "subscription": {
+        "amount": "21",
+        "currency": "CNY",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-08"
+      },
+      "passwordChangedAt": "2025-11-01",
+      "lastUsedAt": "2026-11-28",
+      "notes": "iCloud+ 200 GB. Family Sharing organiser."
+    },
+    {
+      "ref": "cmcc",
+      "name": "中国移动",
+      "website": "10086.cn",
+      "loginId": "138 0000 1234",
+      "password": "tLa#*+X&c$9@16RlId",
+      "tags": {
+        "service": "telecom_utilities",
+        "risk": "root",
+        "money": [
+          "recurring"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "accountNumber": "服务密码见备注",
+      "subscription": {
+        "amount": "58",
+        "currency": "CNY",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-01"
+      },
+      "lastUsedAt": "2026-11-01",
+      "notes": "This number receives SMS codes for most Chinese accounts. Losing it = losing access."
+    },
+    {
+      "ref": "cmb",
+      "name": "招商银行",
+      "website": "cmbchina.com",
+      "loginId": "138 0000 1234",
+      "password": "LOZ$C91ls!NQxyKAzS",
+      "tags": {
+        "service": "banking",
+        "risk": "high",
+        "money": [
+          "balance"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "favorite": true,
+      "accountNumber": "6214 •••• •••• 8821",
+      "recoveryPhone": "+86 138 0000 1234",
+      "passwordChangedAt": "2025-06-18",
+      "lastUsedAt": "2026-11-27"
+    },
+    {
+      "ref": "alipay",
+      "name": "支付宝",
+      "website": "alipay.com",
+      "loginId": "138 0000 1234",
+      "password": "JbWm!JT7&+GRWSzJfr",
+      "tags": {
+        "service": "payments",
+        "risk": "high",
+        "money": [
+          "balance",
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "favorite": true,
+      "paymentLabel": "招商银行 ••8821",
+      "lastUsedAt": "2026-11-30"
+    },
+    {
+      "ref": "wechat",
+      "name": "微信",
+      "website": "weixin.qq.com",
+      "loginId": "birdy_demo",
+      "password": "2ibcWHOOADYj5LlmNM",
+      "tags": {
+        "service": "social",
+        "risk": "root",
+        "money": [
+          "balance",
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "招商银行 ••8821",
+      "recoveryPhone": "+86 138 0000 1234",
+      "lastUsedAt": "2026-11-30",
+      "notes": "Also used to sign in to many mini-programs and apps."
+    },
+    {
+      "ref": "wise",
+      "name": "Wise",
+      "website": "wise.com",
+      "loginId": "birdy.demo@gmail.com",
+      "password": "cWVuEOgQUFzUdO#NLQ",
+      "tags": {
+        "service": "banking",
+        "risk": "high",
+        "money": [
+          "balance"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "authenticator",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "accountNumber": "Member •••• 5530",
+      "passwordChangedAt": "2025-02-10",
+      "lastUsedAt": "2026-09-12"
+    },
+    {
+      "ref": "futu",
+      "name": "富途牛牛",
+      "website": "futunn.com",
+      "loginId": "demo_investor",
+      "password": "EL@_1qP-m1wM1Rp@Lm",
+      "tags": {
+        "service": "investing",
+        "risk": "high",
+        "money": [
+          "balance"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "authenticator",
+        "region": "domestic"
+      },
+      "accountNumber": "牛牛号 •••• 7712",
+      "passwordChangedAt": "2024-12-01",
+      "lastUsedAt": "2026-10-30",
+      "customTags": [
+        "tax-2026"
+      ]
+    },
+    {
+      "ref": "github",
+      "name": "GitHub",
+      "website": "github.com",
+      "loginId": "birdy-demo",
+      "password": "t_4l@yC8OQ^5k1!xGG",
+      "tags": {
+        "service": "developer",
+        "risk": "high",
+        "money": [
+          "none"
+        ],
+        "space": "side_business",
+        "lifecycle": "active",
+        "signin": "authenticator",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "recoveryCodes": "1690-7651\n9579-9055\n2256-2944\n6267-9673\n2956-5925",
+      "passwordChangedAt": "2026-01-22",
+      "lastUsedAt": "2026-11-30",
+      "customTags": [
+        "side-project"
+      ]
+    },
+    {
+      "ref": "vercel",
+      "name": "Vercel",
+      "website": "vercel.com",
+      "loginId": "birdy-demo",
+      "password": "FVctJ0dX_6C17&wn14",
+      "tags": {
+        "service": "developer",
+        "risk": "high",
+        "money": [
+          "card_on_file",
+          "recurring"
+        ],
+        "space": "side_business",
+        "lifecycle": "active",
+        "signin": "sso",
+        "region": "international"
+      },
+      "signInWithRef": "github",
+      "paymentLabel": "Visa ••4021",
+      "subscription": {
+        "amount": "20",
+        "currency": "USD",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-15"
+      },
+      "lastUsedAt": "2026-11-30",
+      "customTags": [
+        "side-project"
+      ]
+    },
+    {
+      "ref": "notion",
+      "name": "Notion",
+      "website": "notion.so",
+      "loginId": "birdy.demo@gmail.com",
+      "password": "EWPJG5SY-=OJchA4Mw",
+      "tags": {
+        "service": "work",
+        "risk": "medium",
+        "money": [
+          "card_on_file",
+          "recurring"
+        ],
+        "space": "work",
+        "lifecycle": "active",
+        "signin": "sso",
+        "region": "international"
+      },
+      "signInWithRef": "gmail",
+      "paymentLabel": "Visa ••4021",
+      "subscription": {
+        "amount": "10",
+        "currency": "USD",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-03"
+      },
+      "lastUsedAt": "2026-11-29"
+    },
+    {
+      "ref": "feishu",
+      "name": "飞书",
+      "website": "feishu.cn",
+      "loginId": "138 0000 1234",
+      "password": "r%sFgxV%kCgI$QuVX4",
+      "tags": {
+        "service": "work",
+        "risk": "medium",
+        "money": [
+          "none"
+        ],
+        "space": "work",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "lastUsedAt": "2026-11-30"
+    },
+    {
+      "ref": "netflix",
+      "name": "Netflix",
+      "website": "netflix.com",
+      "loginId": "birdy.demo@gmail.com",
+      "password": "xMU2EyXT2x4wkBCh!M",
+      "tags": {
+        "service": "entertainment",
+        "risk": "low",
+        "money": [
+          "card_on_file",
+          "recurring"
+        ],
+        "space": "family",
+        "lifecycle": "occasional",
+        "signin": "password_only",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "paymentLabel": "Visa ••4021",
+      "subscription": {
+        "amount": "15.49",
+        "currency": "USD",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-11"
+      },
+      "passwordChangedAt": "2022-05-09",
+      "lastUsedAt": "2026-08-20",
+      "customTags": [
+        "subscriptions"
+      ],
+      "notes": "Shared with family. Password not changed since 2022."
+    },
+    {
+      "ref": "bilibili",
+      "name": "哔哩哔哩",
+      "website": "bilibili.com",
+      "loginId": "138 0000 1234",
+      "password": "14MN*c2%cx_L&NKWCY",
+      "tags": {
+        "service": "entertainment",
+        "risk": "low",
+        "money": [
+          "recurring"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "subscription": {
+        "amount": "25",
+        "currency": "CNY",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-06"
+      },
+      "lastUsedAt": "2026-11-29",
+      "customTags": [
+        "subscriptions"
+      ]
+    },
+    {
+      "ref": "meituan",
+      "name": "美团",
+      "website": "meituan.com",
+      "loginId": "138 0000 1234",
+      "password": "pbTdb4dIphZ7QDvnyp",
+      "tags": {
+        "service": "food_drink",
+        "risk": "medium",
+        "money": [
+          "card_on_file"
+        ],
+        "space": "family",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "支付宝",
+      "lastUsedAt": "2026-11-28"
+    },
+    {
+      "ref": "luckin",
+      "name": "瑞幸咖啡",
+      "website": "luckincoffee.com",
+      "loginId": "138 0000 1234",
+      "password": "N27znY*@YUbyHuePCc",
+      "tags": {
+        "service": "food_drink",
+        "risk": "low",
+        "money": [
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "微信支付",
+      "lastUsedAt": "2026-11-30"
+    },
+    {
+      "ref": "taobao",
+      "name": "淘宝",
+      "website": "taobao.com",
+      "loginId": "birdy_shop",
+      "password": "h$z5a45OmtxxxU1kiQ",
+      "tags": {
+        "service": "shopping",
+        "risk": "medium",
+        "money": [
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "active",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "支付宝",
+      "passwordChangedAt": "2023-04-11",
+      "lastUsedAt": "2026-11-25"
+    },
+    {
+      "ref": "jd",
+      "name": "京东",
+      "website": "jd.com",
+      "loginId": "138 0000 1234",
+      "password": "rGxWty0qoQ&3B^1UnU",
+      "tags": {
+        "service": "shopping",
+        "risk": "medium",
+        "money": [
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "微信支付",
+      "lastUsedAt": "2026-10-02"
+    },
+    {
+      "ref": "ctrip",
+      "name": "携程旅行",
+      "website": "ctrip.com",
+      "loginId": "138 0000 1234",
+      "password": "_SXBRf1HF%CDGJubBk",
+      "tags": {
+        "service": "travel",
+        "risk": "medium",
+        "money": [
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "paymentLabel": "招商银行 ••8821",
+      "lastUsedAt": "2026-07-18",
+      "customTags": [
+        "travel-2026"
+      ]
+    },
+    {
+      "ref": "12306",
+      "name": "铁路12306",
+      "website": "12306.cn",
+      "loginId": "birdy_rail",
+      "password": "fg_8+27EG@B=V&R@@-",
+      "tags": {
+        "service": "travel",
+        "risk": "medium",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "passwordChangedAt": "2021-10-30",
+      "lastUsedAt": "2026-10-01",
+      "customTags": [
+        "travel-2026"
+      ]
+    },
+    {
+      "ref": "etax",
+      "name": "个人所得税",
+      "website": "etax.chinatax.gov.cn",
+      "loginId": "138 0000 1234",
+      "password": "uzxT-&!!kWN3fZ$pT3",
+      "tags": {
+        "service": "government",
+        "risk": "high",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "lastUsedAt": "2026-03-20",
+      "customTags": [
+        "tax-2026"
+      ],
+      "notes": "Annual tax filing March to June."
+    },
+    {
+      "ref": "steam",
+      "name": "Steam",
+      "website": "store.steampowered.com",
+      "loginId": "birdy_plays",
+      "password": "lcBcOG+b&O9T+nE9OM",
+      "tags": {
+        "service": "gaming",
+        "risk": "medium",
+        "money": [
+          "balance",
+          "card_on_file"
+        ],
+        "space": "personal",
+        "lifecycle": "occasional",
+        "signin": "authenticator",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "paymentLabel": "支付宝",
+      "lastUsedAt": "2026-09-05"
+    },
+    {
+      "ref": "keep",
+      "name": "Keep",
+      "website": "gotokeep.com",
+      "loginId": "138 0000 1234",
+      "password": "=exrC2ZkpsERblgSYv",
+      "tags": {
+        "service": "health",
+        "risk": "low",
+        "money": [
+          "recurring"
+        ],
+        "space": "personal",
+        "lifecycle": "dormant",
+        "signin": "sms",
+        "region": "domestic"
+      },
+      "subscription": {
+        "amount": "12",
+        "currency": "CNY",
+        "cycle": "monthly",
+        "nextRenewal": "2026-12-09"
+      },
+      "lastUsedAt": "2025-12-02",
+      "customTags": [
+        "subscriptions",
+        "cleanup"
+      ],
+      "notes": "Still paying monthly but unused for a year. Cancel."
+    },
+    {
+      "ref": "duolingo",
+      "name": "Duolingo",
+      "website": "duolingo.com",
+      "loginId": "birdy.demo@gmail.com",
+      "password": "K4hp%koZPa2ad5&y6l",
+      "tags": {
+        "service": "education",
+        "risk": "low",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "dormant",
+        "signin": "password_only",
+        "region": "international"
+      },
+      "recoveryEmailRef": "gmail",
+      "passwordChangedAt": "2020-07-15",
+      "lastUsedAt": "2024-02-11",
+      "customTags": [
+        "cleanup"
+      ]
+    },
+    {
+      "ref": "douban",
+      "name": "豆瓣",
+      "website": "douban.com",
+      "loginId": "birdy_reads",
+      "password": "JMwpZvzwpqfpZw%dRl",
+      "tags": {
+        "service": "social",
+        "risk": "low",
+        "money": [
+          "none"
+        ],
+        "space": "personal",
+        "lifecycle": "to_close",
+        "signin": "password_only",
+        "region": "domestic"
+      },
+      "passwordChangedAt": "2019-03-02",
+      "lastUsedAt": "2023-05-19",
+      "customTags": [
+        "cleanup"
+      ],
+      "notes": "Reused an old password. Close the account."
+    }
+  ]
+}

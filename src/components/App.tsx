@@ -201,6 +201,21 @@ export default function App() {
     [guard],
   );
 
+  /** Encrypt and save imported accounts one by one, reporting progress. */
+  const importAccounts = useCallback(
+    async (list: Account[], onProgress: (done: number) => void) => {
+      if (!session) return;
+      let done = 0;
+      for (const a of list) {
+        const payload = await encryptJson(session.vaultKey, session.user.id, a.id, a);
+        await guard(() => api.put(`/api/items/${a.id}`, payload));
+        setAccounts((cur) => [a, ...cur]);
+        onProgress(++done);
+      }
+    },
+    [session, guard],
+  );
+
   /**
    * Phrase change with full rotation: a new vault key, every account
    * re-encrypted, and the server swapping all of it in one transaction.
@@ -263,6 +278,7 @@ export default function App() {
         onLock={() => lock()}
         onSignOut={signOut}
         onChangePhrase={changePhrase}
+        onImport={importAccounts}
         guard={guard}
       />
     );

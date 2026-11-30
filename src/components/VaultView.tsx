@@ -25,6 +25,7 @@ export default function VaultView(props: {
   onLock: () => void;
   onSignOut: () => void;
   onChangePhrase: (current: string, next: string) => Promise<"ok" | "wrong">;
+  onImport: (list: Account[], onProgress: (done: number) => void) => Promise<void>;
   guard: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
   const { accounts, settings } = props;
@@ -287,6 +288,7 @@ export default function VaultView(props: {
           onSettings={props.onSettings}
           onSignOut={props.onSignOut}
           onChangePhrase={props.onChangePhrase}
+          onImport={props.onImport}
           accountCount={accounts.length}
           onClose={() => setShowSettings(false)}
           guard={props.guard}

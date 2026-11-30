@@ -1,13 +1,14 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError, api } from "@/lib/api";
 import { MIN_PHRASE_BITS, estimateBits } from "@/lib/crypto";
 import { useT } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
-import type { EncryptedItem } from "@/lib/types";
+import { parseImport } from "@/lib/importer";
+import type { Account, EncryptedItem } from "@/lib/types";
 import type { VaultSession } from "./App";
 import { NewPhraseFields } from "./AuthScreens";
-import { DownloadIcon } from "./icons";
+import { DownloadIcon, PlusIcon } from "./icons";
 import { Button, Field, Modal, cx, inputCls, Input } from "./ui";
 
 export default function SettingsPanel(props: {
@@ -17,6 +18,7 @@ export default function SettingsPanel(props: {
   onSettings: (p: Partial<Settings>) => void;
   onSignOut: () => void;
   onChangePhrase: (current: string, next: string) => Promise<"ok" | "wrong">;
+  onImport: (list: Account[], onProgress: (done: number) => void) => Promise<void>;
   onClose: () => void;
   guard: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
@@ -50,6 +52,39 @@ export default function SettingsPanel(props: {
       setMsg({ ok: false, text: e instanceof ApiError ? e.message : t("genericError") });
     } finally {
       setBusy(false);
+    }
+  }
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ file: string; list: Account[] } | null>(null);
+  const [importState, setImportState] = useState<{ done: number; total: number; finished: boolean } | null>(null);
+  const [importErr, setImportErr] = useState("");
+
+  async function pickFile(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    setImportErr("");
+    setImportState(null);
+    if (!f) return;
+    try {
+      setPending({ file: f.name, list: parseImport(await f.text()) });
+    } catch {
+      setPending(null);
+      setImportErr(t("importInvalid"));
+    }
+  }
+
+  async function runImport() {
+    if (!pending) return;
+    const total = pending.list.length;
+    setImportState({ done: 0, total, finished: false });
+    try {
+      await props.onImport(pending.list, (done) => setImportState({ done, total, finished: false }));
+      setImportState({ done: total, total, finished: true });
+      setPending(null);
+    } catch (e) {
+      setImportErr(e instanceof ApiError ? e.message : t("genericError"));
+      setImportState(null);
     }
   }
 
@@ -157,6 +192,38 @@ export default function SettingsPanel(props: {
             {busy ? t("deriving") : t("changePhrase")}
           </Button>
         </form>
+
+        <section className="flex flex-col gap-3 p-5">
+          <h3 className="text-sm font-semibold">{t("importTitle")}</h3>
+          <p className="text-[13px] leading-relaxed text-stone-600 dark:text-stone-400">{t("importHint")}</p>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} onChange={pickFile} />
+          {pending && !importState && (
+            <p role="status" className="text-sm text-stone-700 dark:text-stone-300">
+              {t("importReady", { n: pending.list.length, file: pending.file })}
+            </p>
+          )}
+          {importState && (
+            <p role="status" className="tabular text-sm text-stone-700 dark:text-stone-300">
+              {importState.finished ? t("imported", { n: importState.total }) : t("importing", { done: importState.done, n: importState.total })}
+            </p>
+          )}
+          {importErr && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+              {importErr}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={Boolean(importState && !importState.finished)}>
+              {t("chooseFile")}
+            </Button>
+            {pending && !importState && (
+              <Button variant="primary" onClick={runImport}>
+                <PlusIcon size={16} />
+                {t("importStart", { n: pending.list.length })}
+              </Button>
+            )}
+          </div>
+        </section>
 
         <section className="flex flex-col gap-3 p-5">
           <h3 className="text-sm font-semibold">{t("backupTitle")}</h3>
